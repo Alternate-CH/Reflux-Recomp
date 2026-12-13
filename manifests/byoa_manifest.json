@@ -1,0 +1,13 @@
+{
+  "game": "Drunken Goddess Reflux (Pukey Goddess Shot Trick)",
+  "engine": "Unreal Engine 5",
+  "required_paths": [
+    "PUKEY_GODDESS_SHOT_TRICK/Content/Paks"
+  ],
+  "required_extensions": [
+    ".pak",
+    ".utoc",
+    ".ucas"
+  ],
+  "optional_sha256": {}
+}
