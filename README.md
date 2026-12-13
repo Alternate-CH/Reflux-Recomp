@@ -2,6 +2,8 @@
 
 **Bring Your Own Assets (BYOA):** This repository contains zero copyrighted game assets, binaries, or media. You **must** supply your own legally owned copy of *Drunken Goddess Reflux* (*Pukey Goddess Shot Trick*) to verify, extract, and run the project.
 
+Work in progress. Planned platforms: Linux, Android, and Nintendo Switch.
+
 ## Directory Layout
 
 - `game_files/` — Place or symlink your Steam installation here (gitignored).
