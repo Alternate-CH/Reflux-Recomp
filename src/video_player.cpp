@@ -121,6 +121,7 @@ bool VideoPlayer::open(const std::string& path, SDL_Renderer* renderer, bool loo
     next_frame_ms_ = SDL_GetTicks();
     if (!decode_next_frame()) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "VideoPlayer: failed to decode first frame of %s", path.c_str());
+        close();
         return false;
     }
     return true;
@@ -145,12 +146,18 @@ bool VideoPlayer::decode_next_frame() {
         int ret = av_read_frame(fmt_ctx_, packet_);
         if (ret < 0) {
             if (loop_) {
-                av_seek_frame(fmt_ctx_, video_stream_idx_, 0, AVSEEK_FLAG_BACKWARD);
+                int seek_ret = av_seek_frame(fmt_ctx_, video_stream_idx_, 0, AVSEEK_FLAG_BACKWARD);
+                if (seek_ret < 0) {
+                    log_ffmpeg_err("av_seek_frame", seek_ret);
+                }
                 avcodec_flush_buffers(codec_ctx_);
-                if (av_read_frame(fmt_ctx_, packet_) < 0) {
+                ret = av_read_frame(fmt_ctx_, packet_);
+                if (ret < 0) {
+                    log_ffmpeg_err("av_read_frame(after seek)", ret);
                     return false;
                 }
             } else {
+                log_ffmpeg_err("av_read_frame", ret);
                 return false;
             }
         }
