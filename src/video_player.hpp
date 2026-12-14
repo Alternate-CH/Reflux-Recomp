@@ -31,8 +31,10 @@ public:
     bool is_open() const { return fmt_ctx_ != nullptr; }
 
 private:
+    bool open_input();
     bool decode_next_frame();
 
+    std::string path_;
     AVFormatContext* fmt_ctx_ = nullptr;
     AVCodecContext* codec_ctx_ = nullptr;
     AVFrame* frame_ = nullptr;

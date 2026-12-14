@@ -22,11 +22,16 @@ VideoPlayer::~VideoPlayer() {
     close();
 }
 
-bool VideoPlayer::open(const std::string& path, SDL_Renderer* renderer, bool loop) {
-    close();
-    loop_ = loop;
+bool VideoPlayer::open_input() {
+    if (codec_ctx_) {
+        avcodec_free_context(&codec_ctx_);
+    }
+    if (fmt_ctx_) {
+        avformat_close_input(&fmt_ctx_);
+    }
+    video_stream_idx_ = -1;
 
-    int ret = avformat_open_input(&fmt_ctx_, path.c_str(), nullptr, nullptr);
+    int ret = avformat_open_input(&fmt_ctx_, path_.c_str(), nullptr, nullptr);
     if (ret < 0) {
         log_ffmpeg_err("avformat_open_input", ret);
         return false;
@@ -35,7 +40,6 @@ bool VideoPlayer::open(const std::string& path, SDL_Renderer* renderer, bool loo
     ret = avformat_find_stream_info(fmt_ctx_, nullptr);
     if (ret < 0) {
         log_ffmpeg_err("avformat_find_stream_info", ret);
-        close();
         return false;
     }
 
@@ -46,8 +50,7 @@ bool VideoPlayer::open(const std::string& path, SDL_Renderer* renderer, bool loo
         }
     }
     if (video_stream_idx_ < 0) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "VideoPlayer: no video stream in %s", path.c_str());
-        close();
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "VideoPlayer: no video stream in %s", path_.c_str());
         return false;
     }
 
@@ -56,23 +59,34 @@ bool VideoPlayer::open(const std::string& path, SDL_Renderer* renderer, bool loo
     const AVCodec* codec = avcodec_find_decoder(params->codec_id);
     if (!codec) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "VideoPlayer: decoder not found for codec_id=%d", params->codec_id);
-        close();
         return false;
     }
 
     codec_ctx_ = avcodec_alloc_context3(codec);
     if (!codec_ctx_ || avcodec_parameters_to_context(codec_ctx_, params) < 0) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "VideoPlayer: avcodec_parameters_to_context failed");
-        close();
         return false;
     }
 
     ret = avcodec_open2(codec_ctx_, codec, nullptr);
     if (ret < 0) {
         log_ffmpeg_err("avcodec_open2", ret);
+        return false;
+    }
+    return true;
+}
+
+bool VideoPlayer::open(const std::string& path, SDL_Renderer* renderer, bool loop) {
+    close();
+    path_ = path;
+    loop_ = loop;
+
+    if (!open_input()) {
         close();
         return false;
     }
+
+    const AVStream* stream = fmt_ctx_->streams[video_stream_idx_];
 
     width_ = codec_ctx_->width;
     height_ = codec_ctx_->height;
@@ -142,30 +156,31 @@ bool VideoPlayer::decode_next_frame() {
         return false;
     }
 
+    bool rewound = false;
     while (true) {
         int ret = av_read_frame(fmt_ctx_, packet_);
         if (ret < 0) {
-            if (loop_) {
-                int seek_ret = av_seek_frame(fmt_ctx_, video_stream_idx_, 0, AVSEEK_FLAG_BACKWARD);
-                if (seek_ret < 0 && fmt_ctx_->pb) {
-                    avio_seek(fmt_ctx_->pb, 0, SEEK_SET);
-                    avformat_flush(fmt_ctx_);
-                }
-                avcodec_flush_buffers(codec_ctx_);
-                ret = av_read_frame(fmt_ctx_, packet_);
-                if (ret < 0) {
-                    log_ffmpeg_err("av_read_frame(after seek)", ret);
-                    return false;
-                }
-            } else {
+            if (!loop_ || rewound) {
                 log_ffmpeg_err("av_read_frame", ret);
                 return false;
             }
+            rewound = true;
+            if (av_seek_frame(fmt_ctx_, video_stream_idx_, 0, AVSEEK_FLAG_BACKWARD) >= 0) {
+                avcodec_flush_buffers(codec_ctx_);
+            } else if (!open_input()) {
+                return false;
+            }
+            continue;
         }
 
         if (packet_->stream_index == video_stream_idx_) {
-            if (avcodec_send_packet(codec_ctx_, packet_) == 0) {
-                if (avcodec_receive_frame(codec_ctx_, frame_) == 0) {
+            int send_ret = avcodec_send_packet(codec_ctx_, packet_);
+            if (send_ret < 0 && send_ret != AVERROR(EAGAIN)) {
+                log_ffmpeg_err("avcodec_send_packet", send_ret);
+                av_packet_unref(packet_);
+                return false;
+            }
+            if (avcodec_receive_frame(codec_ctx_, frame_) == 0) {
                     sws_scale(
                         sws_ctx_,
                         frame_->data, frame_->linesize,
@@ -191,7 +206,6 @@ bool VideoPlayer::decode_next_frame() {
 
                     av_packet_unref(packet_);
                     return true;
-                }
             }
         }
         av_packet_unref(packet_);

@@ -21,6 +21,12 @@ ByoaStatus check_byoa_gate() {
         return status;
     }
 
+    fs::path manifest = root / "manifest.json";
+    if (fs::exists(manifest, ec)) {
+        status.ok = true;
+        return status;
+    }
+
     bool has_real_files = false;
     for (const auto& entry : fs::directory_iterator(root, ec)) {
         if (entry.path().filename() != ".gitkeep") {
@@ -36,15 +42,9 @@ ByoaStatus check_byoa_gate() {
         return status;
     }
 
-    fs::path manifest = root / "manifest.json";
-    if (!fs::exists(manifest, ec)) {
-        status.error_message =
-            "Missing asset manifest: " + manifest.string() +
-            "\nRe-run the BYOA extractor to generate manifest.json.";
-        return status;
-    }
-
-    status.ok = true;
+    status.error_message =
+        "Missing asset manifest: " + manifest.string() +
+        "\nRe-run the BYOA extractor to generate manifest.json.";
     return status;
 }
 
