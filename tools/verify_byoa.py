@@ -6,6 +6,7 @@ import hashlib
 import json
 import sys
 from pathlib import Path
+from unittest import result
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 MANIFEST_PATH = REPO_ROOT / "manifests" / "byoa_manifest.json"
@@ -79,8 +80,9 @@ def main() -> int:
         )
         return 1
 
-    LOCKFILE_PATH.write_text(json.dumps(result, indent=2) + "
-", encoding="utf-8")
+    LOCKFILE_PATH.write_text(
+        json.dumps(result, indent=2) + "\n", encoding="utf-8"
+    )
     print(f"BYOA check passed. Found {len(result['archives_found'])} archive(s).")
     print(f"Wrote lockfile: {LOCKFILE_PATH}")
     return 0
