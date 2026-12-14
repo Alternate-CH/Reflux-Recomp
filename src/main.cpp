@@ -2,6 +2,7 @@
 #include "video_player.hpp"
 
 #include <SDL.h>
+#include <algorithm>
 #include <filesystem>
 
 #if defined(__SWITCH__)
@@ -53,10 +54,14 @@ int main(int argc, char* argv[]) {
     } else {
         SDL_Log("BYOA gate passed. Asset root: %s", byoa.asset_root.c_str());
         fs::path test_gif = fs::path(byoa.asset_root) / "test.gif";
-        if (renderer && fs::exists(test_gif)) {
+        if (!fs::exists(test_gif)) {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "test.gif not found at: %s", test_gif.string().c_str());
+        } else if (renderer) {
             if (test_player.open(test_gif.string(), renderer, true)) {
                 SDL_Log("Loaded test GIF: %s (%dx%d)", test_gif.string().c_str(),
                         test_player.width(), test_player.height());
+            } else {
+                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Failed to open test GIF: %s", test_gif.string().c_str());
             }
         }
     }
@@ -77,7 +82,6 @@ int main(int argc, char* argv[]) {
 
         if (renderer) {
             if (!byoa.ok) {
-                // Dark crimson screen indicating BYOA gate failure.
                 SDL_SetRenderDrawColor(renderer, 95, 18, 28, 255);
                 SDL_RenderClear(renderer);
             } else {
@@ -88,11 +92,20 @@ int main(int argc, char* argv[]) {
                     test_player.update(SDL_GetTicks());
                     int win_w = 1280, win_h = 720;
                     SDL_GetRendererOutputSize(renderer, &win_w, &win_h);
+
+                    float scale = std::min(
+                        static_cast<float>(win_w) / static_cast<float>(test_player.width()),
+                        static_cast<float>(win_h) / static_cast<float>(test_player.height())
+                    );
+                    if (scale > 1.0f) scale = 1.0f;
+                    int draw_w = static_cast<int>(test_player.width() * scale);
+                    int draw_h = static_cast<int>(test_player.height() * scale);
+
                     SDL_Rect dst{
-                        (win_w - test_player.width()) / 2,
-                        (win_h - test_player.height()) / 2,
-                        test_player.width(),
-                        test_player.height()
+                        (win_w - draw_w) / 2,
+                        (win_h - draw_h) / 2,
+                        draw_w,
+                        draw_h
                     };
                     test_player.render(renderer, &dst);
                 }

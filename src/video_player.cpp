@@ -1,13 +1,22 @@
 #include "video_player.hpp"
 
+#include <SDL.h>
+
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
+#include <libavutil/error.h>
 #include <libavutil/imgutils.h>
 #include <libswscale/swscale.h>
 }
 
 namespace reflux {
+
+static void log_ffmpeg_err(const char* step, int err) {
+    char buf[128]{};
+    av_strerror(err, buf, sizeof(buf));
+    SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "VideoPlayer %s failed: %s (%d)", step, buf, err);
+}
 
 VideoPlayer::~VideoPlayer() {
     close();
@@ -17,10 +26,15 @@ bool VideoPlayer::open(const std::string& path, SDL_Renderer* renderer, bool loo
     close();
     loop_ = loop;
 
-    if (avformat_open_input(&fmt_ctx_, path.c_str(), nullptr, nullptr) < 0) {
+    int ret = avformat_open_input(&fmt_ctx_, path.c_str(), nullptr, nullptr);
+    if (ret < 0) {
+        log_ffmpeg_err("avformat_open_input", ret);
         return false;
     }
-    if (avformat_find_stream_info(fmt_ctx_, nullptr) < 0) {
+
+    ret = avformat_find_stream_info(fmt_ctx_, nullptr);
+    if (ret < 0) {
+        log_ffmpeg_err("avformat_find_stream_info", ret);
         close();
         return false;
     }
@@ -32,6 +46,7 @@ bool VideoPlayer::open(const std::string& path, SDL_Renderer* renderer, bool loo
         }
     }
     if (video_stream_idx_ < 0) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "VideoPlayer: no video stream in %s", path.c_str());
         close();
         return false;
     }
@@ -40,16 +55,21 @@ bool VideoPlayer::open(const std::string& path, SDL_Renderer* renderer, bool loo
     const AVCodecParameters* params = stream->codecpar;
     const AVCodec* codec = avcodec_find_decoder(params->codec_id);
     if (!codec) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "VideoPlayer: decoder not found for codec_id=%d", params->codec_id);
         close();
         return false;
     }
 
     codec_ctx_ = avcodec_alloc_context3(codec);
     if (!codec_ctx_ || avcodec_parameters_to_context(codec_ctx_, params) < 0) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "VideoPlayer: avcodec_parameters_to_context failed");
         close();
         return false;
     }
-    if (avcodec_open2(codec_ctx_, codec, nullptr) < 0) {
+
+    ret = avcodec_open2(codec_ctx_, codec, nullptr);
+    if (ret < 0) {
+        log_ffmpeg_err("avcodec_open2", ret);
         close();
         return false;
     }
@@ -78,6 +98,11 @@ bool VideoPlayer::open(const std::string& path, SDL_Renderer* renderer, bool loo
         width_, height_, AV_PIX_FMT_RGBA,
         SWS_BILINEAR, nullptr, nullptr, nullptr
     );
+    if (!sws_ctx_) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "VideoPlayer: sws_getContext failed (pix_fmt=%d)", codec_ctx_->pix_fmt);
+        close();
+        return false;
+    }
 
     texture_ = SDL_CreateTexture(
         renderer,
@@ -87,13 +112,18 @@ bool VideoPlayer::open(const std::string& path, SDL_Renderer* renderer, bool loo
         height_
     );
     if (!texture_) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "VideoPlayer: SDL_CreateTexture failed: %s", SDL_GetError());
         close();
         return false;
     }
 
     SDL_SetTextureBlendMode(texture_, SDL_BLENDMODE_BLEND);
     next_frame_ms_ = SDL_GetTicks();
-    return decode_next_frame();
+    if (!decode_next_frame()) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "VideoPlayer: failed to decode first frame of %s", path.c_str());
+        return false;
+    }
+    return true;
 }
 
 bool VideoPlayer::update(Uint32 now_ms) {
