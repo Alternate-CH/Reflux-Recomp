@@ -147,8 +147,9 @@ bool VideoPlayer::decode_next_frame() {
         if (ret < 0) {
             if (loop_) {
                 int seek_ret = av_seek_frame(fmt_ctx_, video_stream_idx_, 0, AVSEEK_FLAG_BACKWARD);
-                if (seek_ret < 0) {
-                    log_ffmpeg_err("av_seek_frame", seek_ret);
+                if (seek_ret < 0 && fmt_ctx_->pb) {
+                    avio_seek(fmt_ctx_->pb, 0, SEEK_SET);
+                    avformat_flush(fmt_ctx_);
                 }
                 avcodec_flush_buffers(codec_ctx_);
                 ret = av_read_frame(fmt_ctx_, packet_);
