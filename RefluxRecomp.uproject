@@ -1,0 +1,17 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "5.4",
+  "Category": "",
+  "Description": "BYOA Unreal Engine 5 Android-first port scaffold for Drunken Goddess Reflux",
+  "Modules": [
+    {
+      "Name": "RefluxRecomp",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    }
+  ],
+  "TargetPlatforms": [
+    "Android",
+    "Windows"
+  ]
+}

@@ -1,25 +1,13 @@
-# BYOA: Never commit user-supplied or extracted game files
-game_files/*
-!game_files/.gitkeep
-extracted/*
-!extracted/.gitkeep
-.byoa_verified.json
+# Godot 4
+.godot/
+*.translation
+export_credentials.cfg
+build/
 
-# Unreal / media / binary extensions
+# BYOA: Never commit user-supplied or extracted game files
+game_files/
+extracted/
+.byoa_verified.json
 *.pak
 *.ucas
 *.utoc
-*.exe
-*.dll
-*.mp4
-*.wav
-*.ogg
-*.png
-*.uasset
-*.uexp
-
-# Python / OS
-__pycache__/
-*.pyc
-.DS_Store
-Thumbs.db
