@@ -88,11 +88,14 @@ jobs:
           make install
           cp -P "$PREFIX/lib/"*.so* "$PREFIX/lib/arm64-v8a/"
 
-      - name: Prepare SDL2 Android project
+      - name: Prepare SDL2 Android project (CMake)
         run: |
           cp -r _ci_deps/SDL2/android-project _ci_android
+          rm -f _ci_android/app/jni/Android.mk _ci_android/app/jni/Application.mk
+          rm -rf _ci_android/app/jni/src
           mkdir -p _ci_android/app/jni/SDL2
           cp -r _ci_deps/SDL2/* _ci_android/app/jni/SDL2/ || true
+
           mkdir -p _ci_android/app/src/main/jniLibs/arm64-v8a
           cp -P _ci_deps/ffmpeg-android/lib/arm64-v8a/*.so* \
             _ci_android/app/src/main/jniLibs/arm64-v8a/
@@ -104,15 +107,58 @@ jobs:
           add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../../../ reflux_build)
           EOF
 
-          python3 - << 'PY'
-          from pathlib import Path
-          gradle = Path("_ci_android/app/build.gradle")
-          text = gradle.read_text()
-          text = text.replace("abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'", "abiFilters 'arm64-v8a'")
-          text = text.replace("arguments \"-DANDROID_APP_PLATFORM=android-19\"",
-                              "arguments \"-DANDROID_APP_PLATFORM=android-24\", \"-DFFMPEG_ROOT=" + str(Path("_ci_deps/ffmpeg-android").resolve()) + "\"")
-          gradle.write_text(text)
-          PY
+          FFMPEG_ABS="$(readlink -f _ci_deps/ffmpeg-android)"
+          cat > _ci_android/app/build.gradle << EOF
+          def buildAsLibrary = project.hasProperty('BUILD_AS_LIBRARY');
+          def buildAsApplication = !buildAsLibrary
+          if (buildAsApplication) {
+              apply plugin: 'com.android.application'
+          } else {
+              apply plugin: 'com.android.library'
+          }
+
+          android {
+              namespace "org.libsdl.app"
+              ndkVersion "${{ env.NDK_VERSION }}"
+              compileSdkVersion 34
+
+              defaultConfig {
+                  if (buildAsApplication) {
+                      applicationId "org.libsdl.app"
+                  }
+                  minSdkVersion 24
+                  targetSdkVersion 34
+                  versionCode 1
+                  versionName "1.0"
+                  externalNativeBuild {
+                      cmake {
+                          arguments "-DANDROID_STL=c++_shared", "-DANDROID_PLATFORM=android-24", "-DFFMPEG_ROOT=${FFMPEG_ABS}"
+                          abiFilters 'arm64-v8a'
+                      }
+                  }
+              }
+
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                  }
+              }
+
+              externalNativeBuild {
+                  cmake {
+                      path 'jni/CMakeLists.txt'
+                  }
+              }
+
+              lint {
+                  abortOnError false
+              }
+          }
+
+          dependencies {
+              implementation fileTree(include: ['*.jar'], dir: 'libs')
+          }
+          EOF
 
       - name: Build Debug APK
         run: |
