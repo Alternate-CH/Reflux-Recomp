@@ -5,6 +5,9 @@ extends Control
 @onready var status_label: Label = $CenterBox/StatusLabel
 
 func _ready() -> void:
+	if OS.get_name() == "Android":
+		OS.request_permissions()
+
 	var result := ByoaGate.verify()
 	if not result["ok"]:
 		background.color = Color(0.37, 0.07, 0.11, 1.0)

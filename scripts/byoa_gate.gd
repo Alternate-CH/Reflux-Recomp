@@ -1,14 +1,31 @@
 class_name ByoaGate
 extends RefCounted
 
-const ANDROID_EXTERNAL_PATH := "/sdcard/Android/data/com.refluxrecomp.byoa/files/extracted"
+const ANDROID_CANDIDATES := [
+	"/storage/emulated/0/Android/data/com.refluxrecomp.byoa/files/extracted",
+	"/sdcard/Android/data/com.refluxrecomp.byoa/files/extracted",
+]
+
+static func _has_manifest(dir_path: String) -> bool:
+	var manifest := dir_path.path_join("manifest.json")
+	if FileAccess.file_exists(manifest):
+		return true
+	var f := FileAccess.open(manifest, FileAccess.READ)
+	if f != null:
+		f.close()
+		return true
+	return false
 
 static func resolve_extracted_dir() -> String:
 	if OS.get_name() == "Android":
-		if DirAccess.dir_exists_absolute(ANDROID_EXTERNAL_PATH):
-			return ANDROID_EXTERNAL_PATH
-		return OS.get_user_data_dir().path_join("extracted")
-	# Desktop: check ./extracted next to executable or project, then user://extracted
+		for candidate in ANDROID_CANDIDATES:
+			if _has_manifest(candidate):
+				return candidate
+		var user_extracted := OS.get_user_data_dir().path_join("extracted")
+		if _has_manifest(user_extracted):
+			return user_extracted
+		return ANDROID_CANDIDATES[0]
+
 	var local_dir := OS.get_executable_path().get_base_dir().path_join("extracted")
 	if DirAccess.dir_exists_absolute(local_dir):
 		return local_dir
@@ -26,12 +43,11 @@ static func verify() -> Dictionary:
 			"error": "BYOA assets not found at:\n%s\n\nPush manifest.json and your extracted assets there to launch." % root
 		}
 
-	var manifest := root.path_join("manifest.json")
-	if not FileAccess.file_exists(manifest):
+	if not _has_manifest(root):
 		return {
 			"ok": false,
 			"root": root,
-			"error": "Missing manifest.json at:\n%s\n\nRun the PC BYOA extractor first." % manifest
+			"error": "Missing manifest.json at:\n%s\n\nRun the PC BYOA extractor first." % root.path_join("manifest.json")
 		}
 
 	return {"ok": true, "root": root, "error": ""}
