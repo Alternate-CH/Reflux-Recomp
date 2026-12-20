@@ -10,6 +10,9 @@ extends Control
 func _ready() -> void:
 	import_button.pressed.connect(_on_import_pressed)
 	fallback_dialog.file_selected.connect(_on_file_selected)
+	fallback_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	if OS.get_name() == "Android" and DirAccess.dir_exists_absolute("/sdcard/Download"):
+		fallback_dialog.current_dir = "/sdcard/Download"
 	_refresh_state()
 
 func _refresh_state() -> void:
@@ -39,10 +42,14 @@ func _refresh_state() -> void:
 	status_label.text = "BYOA gate passed!\nImported to: %s" % ProjectSettings.globalize_path(asset_root)
 
 func _on_import_pressed() -> void:
+	var start_dir := ""
+	if OS.get_name() == "Android" and DirAccess.dir_exists_absolute("/sdcard/Download"):
+		start_dir = "/sdcard/Download"
+
 	if DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
 		DisplayServer.file_dialog_show(
-			"Select byoa_assets.zip",
-			"",
+			"Select your BYOA zip file",
+			start_dir,
 			"",
 			false,
 			DisplayServer.FILE_DIALOG_MODE_OPEN_FILE,

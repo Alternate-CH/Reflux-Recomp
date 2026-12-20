@@ -26,10 +26,6 @@ if "%~1"=="" (
 
 )
 
-
-
-rem Strip surrounding quotes if present
-
 set "GAME_DIR=%GAME_DIR:"=%"
 
 
@@ -46,7 +42,23 @@ if not exist "%GAME_DIR%" (
 
 
 
-python "%~dp0build_byoa_zip.py" --game-dir "%GAME_DIR%" --output "%~dp0..\byoa_assets.zip"
+echo.
+
+set "DEFAULT_OUT=%~dp0.."
+
+set /p "OUT_DIR=Output folder for byoa_assets.zip (press Enter for %DEFAULT_OUT%): "
+
+if "%OUT_DIR%"=="" set "OUT_DIR=%DEFAULT_OUT%"
+
+set "OUT_DIR=%OUT_DIR:"=%"
+
+
+
+if not exist "%OUT_DIR%" mkdir "%OUT_DIR%"
+
+
+
+python "%~dp0build_byoa_zip.py" --game-dir "%GAME_DIR%" --output "%OUT_DIR%\byoa_assets.zip"
 
 if errorlevel 1 (
 
@@ -64,9 +76,9 @@ if errorlevel 1 (
 
 echo.
 
-echo Done! Copy byoa_assets.zip to your phone's Downloads folder
+echo Done! Saved to: "%OUT_DIR%\byoa_assets.zip"
 
-echo and tap "Import BYOA Zip" inside Reflux-Recomp.
+echo Copy it to your phone and tap "Import BYOA Zip" inside Reflux-Recomp.
 
 pause
 
