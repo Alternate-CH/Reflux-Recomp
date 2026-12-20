@@ -58,7 +58,7 @@ if not exist "%OUT_DIR%" mkdir "%OUT_DIR%"
 
 
 
-python "%~dp0build_byoa_zip.py" --game-dir "%GAME_DIR%" --output "%OUT_DIR%\byoa_assets.zip"
+python "%~dp0Build_BYOA_ZIP.py" --game-dir "%GAME_DIR%" --output "%OUT_DIR%\byoa_assets.zip"
 
 if errorlevel 1 (
 
